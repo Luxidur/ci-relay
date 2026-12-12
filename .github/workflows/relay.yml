@@ -1,11 +1,14 @@
 name: Relay
 # Verifies the owner's private repositories on free public runners. Nothing sensitive is ever printed here:
-# all output goes to files that are written back to the private repositories. Runs only on a schedule or by hand,
-# never on pull requests, so nobody else can trigger it.
+# all output goes to files that are written back to the private repositories. Runs on a schedule, by hand, or when the
+# owner pushes to trigger/ (only the owner can push here). Never on pull requests, so nobody else can trigger it.
 on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['trigger/**', '.github/workflows/relay.yml']
 permissions:
   actions: write
   contents: read
