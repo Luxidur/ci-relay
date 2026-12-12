@@ -1,0 +1,51 @@
+name: Relay
+# Verifies the owner's private repositories on free public runners. Nothing sensitive is ever printed here:
+# all output goes to files that are written back to the private repositories. Runs only on a schedule or by hand,
+# never on pull requests, so nobody else can trigger it.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: relay-discover
+      cancel-in-progress: false
+    outputs:
+      matrix: ${{ steps.d.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: d
+        env:
+          GH_TOKEN: ${{ secrets.CI_TOKEN }}
+        run: echo "matrix=$(bash scripts/discover.sh --matrix)" >> "$GITHUB_OUTPUT"
+      - name: Keep the schedule alive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable relay.yml --repo "$GITHUB_REPOSITORY" || true
+  verify:
+    needs: discover
+    if: ${{ needs.discover.outputs.matrix != '[]' && needs.discover.outputs.matrix != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: relay-slot-${{ matrix.slot }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Verify one repository
+        env:
+          GH_TOKEN: ${{ secrets.CI_TOKEN }}
+        run: bash scripts/verify-repo.sh "${{ matrix.slot }}"
