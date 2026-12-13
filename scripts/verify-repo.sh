@@ -36,7 +36,17 @@ if [ -f .relay/task.sh ]; then
 fi
 cmd=""; [ -f .ci/verify.sh ] && cmd="bash .ci/verify.sh"; [ -z "$cmd" ] && [ -f .github/ci/land-checks.sh ] && cmd="bash .github/ci/land-checks.sh"
 if [ -z "$cmd" ]; then echo "no verification command; task exit=${task_code:-none}"; exit 0; fi
-timeout 5000 bash -c "$cmd" > /tmp/out.log 2>&1; code=$?
+# Run the checks in their own process group and watch the branch: if a newer commit lands while they run,
+# this run is stale. Abandon it at once so the newest commit is verified without waiting.
+setsid timeout 5000 bash -c "$cmd" > /tmp/out.log 2>&1 &
+vpid=$!; superseded=0
+while kill -0 "$vpid" 2>/dev/null; do
+  sleep "${RELAY_WATCH_SECONDS:-20}"
+  now=$(gh api "repos/$repo/commits/$br" --jq .sha 2>/dev/null)
+  if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ]; then superseded=1; kill -TERM -- "-$vpid" 2>/dev/null; kill -TERM "$vpid" 2>/dev/null; break; fi
+done
+wait "$vpid" 2>/dev/null; code=$?
+if [ "$superseded" = 1 ]; then echo "superseded by a newer commit; not reporting"; exit 0; fi
 if [ -f .ci/verify.sh ]; then
   : # that script publishes its own CI_REPORT.md (it uses GH_TOKEN, which here is the relay token)
 else
