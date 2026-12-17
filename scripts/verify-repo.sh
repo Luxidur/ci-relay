@@ -29,7 +29,7 @@ if [ -f .relay/task.sh ]; then
   cp .relay/task.sh /tmp/task.sh
   git config user.name "ci-relay"; git config user.email "ci-relay@users.noreply.github.com"
   git rm -q .relay/task.sh && git commit -q -m "Relay task consumed" && git push -q origin "HEAD:$br" >> "$log" 2>&1 || echo "could not consume the task" >> "$log"
-  timeout 3000 bash /tmp/task.sh > /tmp/task.out 2>&1; task_code=$?
+  timeout 5400 bash /tmp/task.sh > /tmp/task.out 2>&1; task_code=$?
   { echo "# Relay task log"; echo; echo "- Commit: $sha"; echo "- Exit status: $task_code"; echo; echo '```'; tail -c 60000 /tmp/task.out; echo '```'; } > /tmp/task.md
   api_put RELAY_TASK_LOG.md /tmp/task.md "relay: task log for $sha"
   git fetch -q origin "$br" >> "$log" 2>&1; git checkout -q -f "origin/$br" >> "$log" 2>&1; sha=$(git rev-parse HEAD); export GITHUB_SHA="$sha"
